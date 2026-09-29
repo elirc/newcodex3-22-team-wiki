@@ -1,0 +1,75 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PageRole {
+  OWNER
+  EDITOR
+  VIEWER
+}
+
+model User {
+  id          String           @id @default(cuid())
+  email       String           @unique
+  name        String
+  revisions   PageRevision[]
+  permissions PagePermission[]
+  createdAt   DateTime         @default(now())
+}
+
+model Page {
+  id                String           @id @default(cuid())
+  parentId          String?
+  parent            Page?            @relation("PageTree", fields: [parentId], references: [id])
+  children          Page[]           @relation("PageTree")
+  slug              String
+  title             String
+  currentRevisionId String?
+  currentRevision   PageRevision?    @relation("CurrentRevision", fields: [currentRevisionId], references: [id])
+  revisions         PageRevision[]   @relation("PageRevisions")
+  permissions       PagePermission[]
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([parentId, slug])
+  @@index([parentId])
+}
+
+model PageRevision {
+  id        String   @id @default(cuid())
+  pageId    String
+  page      Page     @relation("PageRevisions", fields: [pageId], references: [id], onDelete: Cascade)
+  currentOf Page[]   @relation("CurrentRevision")
+  version   Int
+  title     String
+  body      String
+  summary   String?
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@unique([pageId, version])
+  @@index([pageId, createdAt])
+}
+
+model PagePermission {
+  id        String   @id @default(cuid())
+  pageId    String
+  page      Page     @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      PageRole
+  createdAt DateTime @default(now())
+
+  @@unique([pageId, userId])
+  @@index([userId, role])
+}
+
+// Migration note for production:
+// CREATE INDEX page_revision_search_idx ON "PageRevision"
+// USING GIN (to_tsvector('english', title || ' ' || body));
